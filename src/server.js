@@ -4,7 +4,7 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import swaggerUi from 'swagger-ui-express';
-import { config } from './config.js';
+import { config, warnIfDatabaseUrlWrongEnvironment } from './config.js';
 import { pool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { authRouter } from './routes/auth.js';
@@ -42,16 +42,28 @@ app.use((_req, res) => {
   });
 });
 
+function logStartupError(err) {
+  console.error('Failed to start');
+  const msg = err?.message || String(err);
+  if (msg) console.error('Message:', msg);
+  if (err?.errors?.length) {
+    err.errors.forEach((e) => console.error('Caused by:', e?.message || e));
+  }
+  if (err?.stack) console.error(err.stack);
+}
+
 async function start() {
   try {
+    warnIfDatabaseUrlWrongEnvironment();
     await runMigrations();
     await pool.query('SELECT 1');
-    app.listen(config.port, () => {
-      console.log(`HR API listening on port ${config.port}`);
-      console.log(`Swagger UI: http://localhost:${config.port}/docs`);
+    const host = '0.0.0.0';
+    app.listen(config.port, host, () => {
+      console.log(`HR API listening on http://${host}:${config.port}`);
+      console.log(`Swagger UI: /docs (use your Render service URL)`);
     });
   } catch (err) {
-    console.error('Failed to start:', err.message);
+    logStartupError(err);
     process.exit(1);
   }
 }
