@@ -2,6 +2,15 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+/** Render / shell env; trim so accidental spaces do not break detection. */
+export function resolveDatabaseUrl() {
+  const direct =
+    process.env.DATABASE_URL?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    process.env.POSTGRES_PRISMA_URL?.trim();
+  return direct || '';
+}
+
 const port = Number(process.env.PORT) || 3000;
 
 export const config = {
@@ -19,7 +28,7 @@ export const config = {
     password: process.env.DB_PASSWORD,
     ssl:
       process.env.DB_SSL === 'true' ||
-      process.env.DATABASE_URL?.includes('render.com') ||
+      resolveDatabaseUrl().includes('render.com') ||
       process.env.RENDER === 'true'
         ? { rejectUnauthorized: false }
         : false,
@@ -32,7 +41,7 @@ export const config = {
  * - Internal: host like dpg-xxxxx-a (no dots) — use only on Render Web Service env
  */
 export function warnIfDatabaseUrlWrongEnvironment() {
-  const url = process.env.DATABASE_URL;
+  const url = resolveDatabaseUrl();
   if (!url || process.env.RENDER === 'true') return;
   try {
     const parsed = new URL(url);
@@ -50,9 +59,10 @@ export function warnIfDatabaseUrlWrongEnvironment() {
 }
 
 export function databaseUrlOrConfig() {
-  if (process.env.DATABASE_URL) {
+  const connectionString = resolveDatabaseUrl();
+  if (connectionString) {
     return {
-      connectionString: process.env.DATABASE_URL,
+      connectionString,
       ssl:
         process.env.DB_SSL !== 'false'
           ? { rejectUnauthorized: false }
@@ -62,7 +72,11 @@ export function databaseUrlOrConfig() {
   const { user, password } = config.db;
   if (!user || !password) {
     throw new Error(
-      'Database not configured: on Render set DATABASE_URL on your Web Service (Environment), or link the Postgres database so Render injects it. Local .env is not deployed.'
+      'Database not configured. Your .env file is not deployed to Render. ' +
+        'Fix: Render Dashboard → select your Web Service (the Node API) → Environment → add variable DATABASE_URL ' +
+        'with your Postgres connection string (External or Internal URL from the database’s Connect / Info page). ' +
+        'Or: Postgres → Connect → link this database to the Web Service so Render sets DATABASE_URL automatically. ' +
+        'Name must be exactly DATABASE_URL.'
     );
   }
   return {
