@@ -1,6 +1,10 @@
 import dotenv from 'dotenv';
 
-dotenv.config();
+// On Render, env vars come from the dashboard only. Do not load a repo .env here
+// (avoids empty/missing DATABASE_URL if a .env file was ever committed by mistake).
+if (process.env.RENDER !== 'true') {
+  dotenv.config({ override: false });
+}
 
 /** Render / shell env; trim so accidental spaces do not break detection. */
 export function resolveDatabaseUrl() {
@@ -9,6 +13,11 @@ export function resolveDatabaseUrl() {
     process.env.POSTGRES_URL?.trim() ||
     process.env.POSTGRES_PRISMA_URL?.trim();
   return direct || '';
+}
+
+/** Safe for logs — no secrets. */
+export function databaseUrlConfigured() {
+  return Boolean(resolveDatabaseUrl());
 }
 
 const port = Number(process.env.PORT) || 3000;
@@ -87,4 +96,10 @@ export function databaseUrlOrConfig() {
     password: config.db.password,
     ssl: config.db.ssl || false,
   };
+}
+
+if (process.env.RENDER === 'true') {
+  console.log(
+    `[hr-backend] DATABASE_URL: ${databaseUrlConfigured() ? 'set' : 'MISSING — Web Service → Environment → add DATABASE_URL (exact name) or link Postgres'}`,
+  );
 }
